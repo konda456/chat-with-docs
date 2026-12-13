@@ -54,7 +54,7 @@ def process_version(version_id: int) -> None:
     was_ready = v.status == DocumentVersion.Status.READY
     DocumentVersion.objects.filter(pk=v.pk).update(status=DocumentVersion.Status.PROCESSING, error="")
     try:
-        blocks, page_count = parse_file(settings.UPLOAD_DIR / v.file_path, v.file_type)
+        blocks, page_count = parse_file(settings.UPLOAD_DIR / v.file_path, v.file_type, display_name=v.filename)
         drafts = chunk_blocks(blocks)
         if not drafts:
             raise ParseError("No text could be extracted from this file.")

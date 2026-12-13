@@ -21,15 +21,16 @@ def detect_type(filename: str) -> str | None:
     return _EXT_MAP.get(Path(filename).suffix.lower())
 
 
-def parse_file(path: Path, file_type: str) -> tuple[list[Block], int | None]:
-    """Returns (blocks, page_count). page_count is None for non-paged formats."""
+def parse_file(path: Path, file_type: str, display_name: str = "") -> tuple[list[Block], int | None]:
+    """Returns (blocks, page_count). page_count is None for non-paged formats.
+    `display_name` is the user's original filename (files are stored under random names)."""
     if file_type == "pdf":
         return parse_pdf(path)
     text = _read_text(path)
     if file_type == "md":
         blocks = parse_markdown(text)
     elif file_type == "csv":
-        blocks = parse_csv(text, caption=path.name)
+        blocks = parse_csv(text, caption=display_name or path.name)
     else:
         blocks = parse_plain(text)
     if not blocks:

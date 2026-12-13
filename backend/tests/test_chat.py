@@ -38,6 +38,7 @@ def test_table_lookup_csv(alice):
     assert msg["grounded"]
     src = msg["citations"][0]
     assert src["kind"] == "table"
+    assert src["content"].startswith("Table: prices.csv")
     assert "| sku | product | price_eur | stock |" in src["content"]
     assert "| B-200 | Red gadget | 24.50 | 8 |" in src["content"]
 
