@@ -1,0 +1,14 @@
+{
+  "name": "chat-with-docs",
+  "private": true,
+  "description": "Chat with your documents: grounded RAG with citations, versioning and hard delete.",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node scripts/run.mjs test",
+    "check": "node scripts/run.mjs check"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
