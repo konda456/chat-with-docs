@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "30mb",
     // Grounded answers can take a while on large contexts.
     proxyTimeout: 120_000,
+    // Don't let `next dev` write AGENTS.md into the repo.
+    agentUpgrade: false,
   },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` }];
