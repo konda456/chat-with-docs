@@ -75,3 +75,27 @@ def test_renumber_citations():
     text, order = _renumber("A [3]. B [1][3]. C [9]. D [2, 3].", 3)
     assert order == [3, 1, 2]
     assert text == "A [1]. B [2][1]. C . D [3][1]."
+
+
+def test_provider_failures_return_502(alice, monkeypatch):
+    from rag import answer, retrieval
+    from rag.embeddings import EmbeddingError
+    from rag.llm import LLMError
+
+    upload(alice, "handbook.md", "# Leave\n\nEmployees receive 25 days of annual leave per year.\n")
+
+    def broken_embedder():
+        raise EmbeddingError("model blocked")
+
+    monkeypatch.setattr(retrieval, "get_embedder", broken_embedder)
+    r = ask(alice, "How many days of annual leave?")
+    assert r.status_code == 502 and "model blocked" in r.json()["error"]
+    monkeypatch.undo()
+
+    class BrokenLLM:
+        def complete(self, *a):
+            raise LLMError("rate limited")
+
+    monkeypatch.setattr(answer, "get_llm", lambda: BrokenLLM())
+    r = ask(alice, "How many days of annual leave?")
+    assert r.status_code == 502 and "rate limited" in r.json()["error"]

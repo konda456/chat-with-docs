@@ -1,6 +1,6 @@
 // `npm run dev`: sets up on first run, validates env, then runs Django (:8000) and Next.js (:3000) together.
 import { spawn, spawnSync } from "node:child_process";
-import { BACKEND, FRONTEND, IS_WIN, NPM, VENV_PY, isSetUp, log, run } from "./common.mjs";
+import { BACKEND, FRONTEND, IS_WIN, NPM, VENV_PY, isSetUp, log, run, spawnCompat } from "./common.mjs";
 import { setup } from "./setup.mjs";
 
 if (!isSetUp()) {
@@ -16,7 +16,7 @@ if (check.status !== 0) process.exit(1);
 
 const children = [];
 function start(name, color, cmd, args, cwd) {
-  const child = spawn(cmd, args, { cwd, shell: IS_WIN && cmd.endsWith(".cmd"), env: { ...process.env, PYTHONUNBUFFERED: "1" } });
+  const child = spawnCompat(spawn, cmd, args, { cwd, env: { ...process.env, PYTHONUNBUFFERED: "1" } });
   const prefix = `\x1b[${color}m[${name}]\x1b[0m `;
   const pipe = (stream, out) =>
     stream.on("data", (buf) => {

@@ -23,9 +23,15 @@ export function fail(msg) {
   process.exit(1);
 }
 
+/** .cmd files on Windows need a shell; pass one command string (args here are fixed, not user input). */
+export function spawnCompat(fn, cmd, args, opts = {}) {
+  if (IS_WIN && cmd.endsWith(".cmd")) return fn([cmd, ...args].join(" "), { ...opts, shell: true });
+  return fn(cmd, args, opts);
+}
+
 /** Run a command, inherit stdio, exit on failure. */
 export function run(cmd, args, opts = {}) {
-  const res = spawnSync(cmd, args, { stdio: "inherit", shell: IS_WIN && cmd.endsWith(".cmd"), ...opts });
+  const res = spawnCompat(spawnSync, cmd, args, { stdio: "inherit", ...opts });
   if (res.status !== 0) {
     fail(`Command failed: ${cmd} ${args.join(" ")}`);
   }

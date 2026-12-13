@@ -16,6 +16,10 @@ from django.conf import settings
 from config.env import CONFIG
 
 
+class EmbeddingError(Exception):
+    """The embedding provider could not be loaded or called. Shown to the user as a 502."""
+
+
 class Embedder:
     model_id: str
 
@@ -100,13 +104,20 @@ class FakeEmbedder(Embedder):
 
 
 @lru_cache(maxsize=1)
-def get_embedder() -> Embedder:
+def _load_embedder() -> Embedder:
     p = CONFIG.embedding_provider
     if p == "openai":
         return OpenAIEmbedder(CONFIG.openai_embedding_model, CONFIG.openai_api_key)
     if p == "local":
         return LocalEmbedder(CONFIG.local_embedding_model)
     return FakeEmbedder()
+
+
+def get_embedder() -> Embedder:
+    try:
+        return _load_embedder()  # failures are not cached, so a fixed setup works without restart
+    except Exception as e:  # noqa: BLE001
+        raise EmbeddingError(f"Could not load the {CONFIG.embedding_provider} embedding model: {e}") from e
 
 
 def to_blob(v: np.ndarray) -> bytes:

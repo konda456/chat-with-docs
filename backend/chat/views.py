@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from documents.models import Document
 from documents.views import chunk_json
 from rag.answer import answer_question
+from rag.embeddings import EmbeddingError
 from rag.llm import LLMError
 
 from .models import Citation, Message, Thread
@@ -82,6 +83,8 @@ def thread_messages(request, pk):
         ans = answer_question(request.user, question, history=history, document_ids=doc_ids)
     except LLMError as e:
         return Response({"error": f"The language model is unavailable: {e}"}, status=502)
+    except EmbeddingError as e:
+        return Response({"error": str(e)}, status=502)
 
     with transaction.atomic():
         user_msg = Message.objects.create(user=request.user, thread=t, role="user", content=question)

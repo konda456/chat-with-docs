@@ -20,7 +20,7 @@ from django.db import connection
 from config.env import CONFIG
 from documents.models import Chunk
 
-from .embeddings import from_blobs, get_embedder
+from .embeddings import EmbeddingError, from_blobs, get_embedder
 
 KEYWORD_ALLOWANCE = 0.75  # keyword hits need only 75% of the similarity threshold
 RRF_K = 60
@@ -85,7 +85,10 @@ def retrieve(user, question: str, document_ids=None, top_k: int | None = None, m
     if not question:
         return []
     embedder = get_embedder()
-    qvec = embedder.embed_query(question)
+    try:
+        qvec = embedder.embed_query(question)
+    except Exception as e:  # noqa: BLE001
+        raise EmbeddingError(f"Embedding the question failed: {e}") from e
     sims = _vector_scores(user, qvec, embedder.model_id, document_ids)
     if not sims:
         return []
