@@ -5,7 +5,7 @@ Upload PDFs, Markdown, text or CSV files and ask questions about them. Answers c
 - **Frontend:** Next.js 16 (App Router), React 19, Tailwind CSS 4, TypeScript
 - **Backend:** Django 5 + Django REST Framework (Python 3.11+)
 - **Storage:** SQLite (one file), with embeddings stored per chunk and an FTS5 keyword index. No Docker, no external database.
-- **Models:** Anthropic or OpenAI for chat. OpenAI embeddings, or a local ONNX embedding model (fastembed) when there is no OpenAI key.
+- **Models:** Groq for chat (default `openai/gpt-oss-120b`). A local ONNX embedding model (fastembed) for embeddings, so no second key.
 
 ## Run it
 
@@ -17,17 +17,15 @@ npm run dev
 
 On first run this creates `.env` (with a generated `DJANGO_SECRET_KEY`), builds a Python virtualenv, installs dependencies, runs migrations, then starts Django on `:8000` and Next.js on `:3000`. Open **http://localhost:3000**.
 
-If a required key is missing, the command stops with a clear message. Add one key to `.env`:
+If the key is missing, the command stops with a clear message. Add your Groq key to `.env` (get one at https://console.groq.com/keys):
 
 ```bash
-# Option A: Anthropic chat + local embeddings (first upload downloads a ~130 MB model once)
-LLM_PROVIDER=anthropic
-ANTHROPIC_API_KEY=sk-ant-...
-
-# Option B: OpenAI for both chat and embeddings
-LLM_PROVIDER=openai
-OPENAI_API_KEY=sk-...
+GROQ_API_KEY=gsk_...
+# Optional: any chat model your Groq account lists
+GROQ_MODEL=openai/gpt-oss-120b
 ```
+
+The first upload downloads the local embedding model (~130 MB) once.
 
 Other commands:
 
@@ -36,7 +34,7 @@ Other commands:
 | `npm run setup` | Setup only (idempotent) |
 | `npm test` | Backend test suite. Uses fake LLM + embedder, so no key or network is needed |
 | `npm run check` | Tests + frontend typecheck + lint |
-| `backend/.venv/Scripts/python manage.py reindex` | Re-embed everything after changing the embedding provider (`bin/python` on macOS/Linux) |
+| `backend/.venv/Scripts/python manage.py reindex` | Re-embed everything after changing the embedding model (`bin/python` on macOS/Linux) |
 
 All settings are in [.env.example](.env.example).
 
@@ -48,7 +46,7 @@ browser ──► Next.js :3000 ──/api/* rewrite──► Django :8000 ─�
                                                    │                 ├─ chunks (+ float32 embedding BLOB)
                                                    │                 └─ chunk_fts (FTS5, synced by triggers)
                                                    ├─► backend/data/uploads/<user_id>/<uuid>.<ext>
-                                                   └─► LLM / embedding provider
+                                                   └─► Groq (chat) + local embedding model
 ```
 
 The browser only talks to Next.js. Next.js proxies `/api` to Django, so the session cookie is first-party, `httpOnly` and `SameSite=Lax`, and there is no CORS setup. Writes need the `X-CSRFToken` header.
@@ -131,7 +129,7 @@ SQLite runs with `PRAGMA secure_delete=ON`, so deleted rows are overwritten inst
 | Activate on ready, not on upload | No window where a document vanishes from search; a failed upload never removes a working version | Briefly, the old version answers while the new one processes. The UI shows this |
 | Background thread instead of a job queue (Celery/Redis) | No extra services | Not durable across crashes. Unfinished jobs are re-queued on restart; one process only |
 | Session cookies via a same-origin proxy instead of JWT | httpOnly cookies can't be read by injected scripts; CSRF protection built in; instant logout | Frontend and API must share an origin (they do via the proxy) |
-| Local embedding fallback | The app runs with only an Anthropic key | First run downloads about 130 MB; lower quality than OpenAI embeddings |
+| Local embeddings | Groq has no embeddings API, so the app needs only one key | First run downloads about 130 MB; lower quality than hosted embedding models |
 | Django backend (the brief named it) with a TypeScript frontend | Mature auth, ORM, migrations and admin-grade security defaults | Two languages in the repo |
 
 ## Left out on purpose

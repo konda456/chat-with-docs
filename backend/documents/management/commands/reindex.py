@@ -6,7 +6,7 @@ from rag.embeddings import get_embedder
 
 
 class Command(BaseCommand):
-    help = "Re-parse and re-embed every ready version (run after changing EMBEDDING_PROVIDER or the chunker)."
+    help = "Re-parse and re-embed every ready version (run after changing LOCAL_EMBEDDING_MODEL or the chunker)."
 
     def add_arguments(self, parser):
         parser.add_argument("--stale-only", action="store_true", help="Only versions embedded with another model.")

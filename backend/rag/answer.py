@@ -95,7 +95,7 @@ def answer_question(user, question: str, history: list[dict] | None = None, docu
         return Answer(NOT_FOUND_MESSAGE)
 
     # Recent turns for follow-up context. Old citation numbers are stripped (they refer to old sources),
-    # and the list must start with a user turn and alternate (Anthropic requirement).
+    # and the list must start with a user turn and alternate (some chat APIs require it).
     msgs = [{"role": m["role"], "content": _CITE.sub("", m["content"]).strip()} for m in history[-4:]]
     while msgs and msgs[0]["role"] != "user":
         msgs.pop(0)

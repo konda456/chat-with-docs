@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from config.env import CONFIG
+from config.env import CONFIG, GROQ_BASE_URL
 
 
 class LLMError(Exception):
@@ -16,28 +16,13 @@ class LLM:
         raise NotImplementedError
 
 
-class AnthropicLLM(LLM):
-    def __init__(self, model: str, api_key: str):
-        import anthropic
+class GroqLLM(LLM):
+    """Groq speaks the OpenAI chat API, so we use the openai client pointed at Groq."""
 
-        self.client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=90)
-        self.model = model
-
-    def complete(self, system, messages):
-        try:
-            resp = self.client.messages.create(
-                model=self.model, max_tokens=1500, temperature=0, system=system, messages=messages
-            )
-        except Exception as e:  # noqa: BLE001
-            raise LLMError(f"Anthropic request failed: {e}") from e
-        return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
-
-
-class OpenAILLM(LLM):
     def __init__(self, model: str, api_key: str):
         from openai import OpenAI
 
-        self.client = OpenAI(api_key=api_key, max_retries=2, timeout=90)
+        self.client = OpenAI(api_key=api_key, base_url=GROQ_BASE_URL, max_retries=2, timeout=90)
         self.model = model
 
     def complete(self, system, messages):
@@ -49,7 +34,7 @@ class OpenAILLM(LLM):
                 messages=[{"role": "system", "content": system}, *messages],
             )
         except Exception as e:  # noqa: BLE001
-            raise LLMError(f"OpenAI request failed: {e}") from e
+            raise LLMError(f"Groq request failed: {e}") from e
         return resp.choices[0].message.content or ""
 
 
@@ -72,8 +57,6 @@ class FakeLLM(LLM):
 
 @lru_cache(maxsize=1)
 def get_llm() -> LLM:
-    if CONFIG.llm_provider == "anthropic":
-        return AnthropicLLM(CONFIG.llm_model, CONFIG.anthropic_api_key)
-    if CONFIG.llm_provider == "openai":
-        return OpenAILLM(CONFIG.llm_model, CONFIG.openai_api_key)
+    if CONFIG.llm_provider == "groq":
+        return GroqLLM(CONFIG.llm_model, CONFIG.groq_api_key)
     return FakeLLM()

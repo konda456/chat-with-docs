@@ -37,30 +37,6 @@ def _normalize(m: np.ndarray) -> np.ndarray:
     return m / norms
 
 
-class OpenAIEmbedder(Embedder):
-    BATCH = 96
-
-    def __init__(self, model: str, api_key: str):
-        from openai import OpenAI
-
-        self.client = OpenAI(api_key=api_key)
-        self.model = model
-        self.model_id = f"openai:{model}"
-
-    def _embed(self, texts: list[str]) -> np.ndarray:
-        out = []
-        for i in range(0, len(texts), self.BATCH):
-            resp = self.client.embeddings.create(model=self.model, input=texts[i : i + self.BATCH])
-            out.extend(d.embedding for d in resp.data)
-        return _normalize(np.array(out))
-
-    def embed_documents(self, texts):
-        return self._embed(texts)
-
-    def embed_query(self, text):
-        return self._embed([text])[0]
-
-
 class LocalEmbedder(Embedder):
     """fastembed (ONNX). Model is downloaded once into backend/data/models."""
 
@@ -105,10 +81,7 @@ class FakeEmbedder(Embedder):
 
 @lru_cache(maxsize=1)
 def _load_embedder() -> Embedder:
-    p = CONFIG.embedding_provider
-    if p == "openai":
-        return OpenAIEmbedder(CONFIG.openai_embedding_model, CONFIG.openai_api_key)
-    if p == "local":
+    if CONFIG.embedding_provider == "local":
         return LocalEmbedder(CONFIG.local_embedding_model)
     return FakeEmbedder()
 
