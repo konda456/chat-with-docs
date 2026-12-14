@@ -77,6 +77,12 @@ def test_renumber_citations():
     assert text == "A [1]. B [2][1]. C . D [3][1]."
 
 
+def test_renumber_accepts_lenticular_citations():
+    text, order = _renumber("Name【2】【1†L1-L3】. Skills［2］.", 2)
+    assert order == [2, 1]
+    assert text == "Name[1][2]. Skills[1]."
+
+
 def test_provider_failures_return_502(alice, monkeypatch):
     from rag import answer, retrieval
     from rag.embeddings import EmbeddingError

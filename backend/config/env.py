@@ -43,7 +43,8 @@ class Settings:
 
 def load() -> Settings:
     llm_provider = "fake" if TESTING else _get("LLM_PROVIDER", "anthropic").lower()
-    openai_key = _get("OPENAI_API_KEY")
+    # Tests must not depend on the developer's real .env keys or tuning.
+    openai_key = "" if TESTING else _get("OPENAI_API_KEY")
 
     emb = _get("EMBEDDING_PROVIDER", "auto").lower()
     if TESTING:
@@ -51,7 +52,7 @@ def load() -> Settings:
     elif emb == "auto":
         emb = "openai" if openai_key else "local"
 
-    min_sim_raw = _get("RAG_MIN_SIMILARITY")
+    min_sim_raw = "" if TESTING else _get("RAG_MIN_SIMILARITY")
     min_sim = float(min_sim_raw) if min_sim_raw else DEFAULT_MIN_SIMILARITY.get(emb, 0.3)
 
     return Settings(
