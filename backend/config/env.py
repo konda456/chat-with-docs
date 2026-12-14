@@ -31,6 +31,7 @@ def _get(name: str, default: str = "") -> str:
 class Settings:
     secret_key: str
     debug: bool
+    app_url: str  # public URL in production, e.g. http://13.1.2.3 or https://docs.example.com
     llm_provider: str  # groq | fake
     llm_model: str
     groq_api_key: str
@@ -51,6 +52,7 @@ def load() -> Settings:
     return Settings(
         secret_key=_get("DJANGO_SECRET_KEY", "test-secret" if TESTING else ""),
         debug=_get("DJANGO_DEBUG", "true").lower() in {"1", "true", "yes"},
+        app_url="" if TESTING else _get("APP_URL").rstrip("/"),
         llm_provider=llm_provider,
         llm_model=_get("GROQ_MODEL", DEFAULT_GROQ_MODEL),
         groq_api_key="" if TESTING else _get("GROQ_API_KEY"),
@@ -67,6 +69,10 @@ def problems(s: Settings) -> list[str]:
     errs: list[str] = []
     if not s.secret_key:
         errs.append("DJANGO_SECRET_KEY is empty. Run `npm run setup` or set any long random string.")
+    if not s.debug and not s.app_url:
+        errs.append("DJANGO_DEBUG=false needs APP_URL, the public address (e.g. http://13.1.2.3).")
+    if s.app_url and not s.app_url.startswith(("http://", "https://")):
+        errs.append(f"APP_URL must start with http:// or https:// (got '{s.app_url}').")
     if s.llm_provider == "groq" and not s.groq_api_key:
         errs.append("GROQ_API_KEY is empty. Get one at https://console.groq.com/keys.")
     return errs

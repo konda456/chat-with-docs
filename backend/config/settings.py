@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .env import CONFIG, TESTING
 
@@ -10,6 +11,8 @@ MODEL_CACHE_DIR = DATA_DIR / "models"
 SECRET_KEY = CONFIG.secret_key or "unset-see-check_env"
 DEBUG = CONFIG.debug
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
+if CONFIG.app_url:
+    ALLOWED_HOSTS.append(urlsplit(CONFIG.app_url).hostname or "")
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -56,8 +59,12 @@ SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 7
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_TRUSTED_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
+if CONFIG.app_url:
+    CSRF_TRUSTED_ORIGINS.append(CONFIG.app_url)
+# Secure cookies need HTTPS. A plain-HTTP deployment (APP_URL=http://<ip>) must send them without it.
+_https = CONFIG.app_url.startswith("https://") if CONFIG.app_url else not DEBUG
+SESSION_COOKIE_SECURE = _https
+CSRF_COOKIE_SECURE = _https
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["accounts.auth.SessionAuth"],

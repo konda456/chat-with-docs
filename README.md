@@ -27,6 +27,8 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 The first upload downloads the local embedding model (~130 MB) once.
 
+To deploy on AWS EC2, see [deploy/DEPLOY.md](deploy/DEPLOY.md).
+
 Other commands:
 
 | Command | What it does |
