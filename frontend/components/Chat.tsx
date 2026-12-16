@@ -1,142 +1,103 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, pageLabel, type Message, type Source, type Thread } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { pageLabel, type Doc, type Message, type Source } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
+import type { useChat } from "@/lib/useChat";
+import { Icon } from "./Icons";
 import { AnswerText } from "./RichText";
 
 type Props = {
+  chat: ReturnType<typeof useChat>;
+  /** null while loading */
+  docs: Doc[] | null;
   selectedDocs: number[];
-  hasReadyDocs: boolean;
+  onClearSelection: () => void;
   onShowSource: (s: Source, question: string) => void;
 };
 
-export function Chat({ selectedDocs, hasReadyDocs, onShowSource }: Props) {
-  const [threads, setThreads] = useState<Thread[]>([]);
-  const [threadId, setThreadId] = useState<number | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+/** Starters name a real document: questions too vague to match any text are refused. */
+function starterQuestions(docs: Doc[]): string[] {
+  if (docs.length === 0) return [];
+  const title = (i: number) => `“${docs[Math.min(i, docs.length - 1)].title}”`;
+  return [
+    `What is ${title(0)} about?`,
+    `What are the main points in ${title(1)}?`,
+    `Which dates and numbers are mentioned in ${title(2)}?`,
+  ];
+}
+
+export function Chat({ chat, docs, selectedDocs, onClearSelection, onShowSource }: Props) {
+  const { messages, loading, error } = chat;
   const [input, setInput] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
 
-  // Explicit selection (not an effect on threadId), so creating a thread mid-send can't wipe messages.
-  const selectThread = useCallback(async (id: number | null) => {
-    setThreadId(id);
-    setError("");
-    if (id === null) {
-      setMessages([]);
-      return;
-    }
-    try {
-      setMessages((await api.thread(id)).messages);
-    } catch {
-      setMessages([]);
-    }
-  }, []);
+  const readyDocs = (docs ?? []).filter((d) => d.active_version !== null);
+  const starters = starterQuestions(selectedDocs.length ? readyDocs.filter((d) => selectedDocs.includes(d.id)) : readyDocs);
+  const noDocs = docs !== null && readyDocs.length === 0;
+  const pending = chat.pending?.threadId === chat.threadId ? chat.pending : null;
+  const empty = messages.length === 0 && !pending && !loading;
 
   useEffect(() => {
-    api.threads().then((t) => {
-      setThreads(t);
-      if (t.length) selectThread(t[0].id);
-    });
-  }, [selectThread]);
-
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages.length || pending) bottom.current?.scrollIntoView({ behavior: pending ? "smooth" : "auto" });
   }, [messages, pending]);
 
-  async function send(e?: React.FormEvent) {
-    e?.preventDefault();
+  async function send() {
     const q = input.trim();
-    if (!q || pending) return;
-    setError("");
-    setPending(q);
+    if (!q || chat.pending) return;
     setInput("");
-    try {
-      let tid = threadId;
-      if (tid === null) {
-        const t = await api.createThread();
-        tid = t.id;
-        setThreadId(t.id);
-      }
-      const r = await api.ask(tid, q, selectedDocs);
-      setMessages((m) => [...m, r.user_message, r.assistant_message]);
-      setThreads(await api.threads());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-      setInput(q);
-    } finally {
-      setPending(null);
-    }
-  }
-
-  async function removeThread() {
-    if (threadId === null || !window.confirm("Delete this chat?")) return;
-    await api.deleteThread(threadId);
-    const t = await api.threads();
-    setThreads(t);
-    selectThread(t.length ? t[0].id : null);
+    // On failure put the question back, unless something new was typed meanwhile.
+    if (!(await chat.send(q, selectedDocs))) setInput((cur) => cur || q);
   }
 
   const questionFor = (i: number) => (i > 0 && messages[i - 1].role === "user" ? messages[i - 1].content : "");
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
-        <select
-          className="input max-w-xs py-1.5"
-          value={threadId ?? ""}
-          onChange={(e) => selectThread(e.target.value ? Number(e.target.value) : null)}
-        >
-          {threadId === null && <option value="">New chat</option>}
-          {threads.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title}
-            </option>
-          ))}
-        </select>
-        <button className="btn-ghost" onClick={() => selectThread(null)}>
-          + New chat
-        </button>
-        {threadId !== null && (
-          <button className="btn-ghost ml-auto text-slate-400" onClick={removeThread}>
-            Delete chat
-          </button>
-        )}
-      </div>
-
-      <div className="flex-1 overflow-y-auto px-4 py-6">
-        <div className="mx-auto max-w-3xl space-y-6">
-          {messages.length === 0 && !pending && (
-            <div className="mt-16 text-center text-slate-500">
-              <p className="text-lg font-medium text-slate-700">Ask a question about your documents</p>
-              <p className="mt-2 text-sm">
-                {hasReadyDocs
-                  ? "Answers come only from your active document versions, with citations you can check."
-                  : "Upload a document on the left first."}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 lg:px-6">
+        <div className="mx-auto max-w-3xl space-y-8">
+          {loading && <p className="text-sm text-subtle">Loading chat…</p>}
+          {empty && (
+            <div className="pt-[10vh]">
+              <h2 className="text-balance text-2xl font-semibold tracking-tight">Ask a question about your documents</h2>
+              <p className="mt-2 text-muted">
+                {noDocs
+                  ? "Open the Documents tab and upload a file to start."
+                  : "Answers come only from your files, with citations you can check."}
               </p>
+              {starters.length > 0 && (
+                <ul className="mt-8 divide-y divide-line border-y border-line">
+                  {starters.map((q) => (
+                    <li key={q}>
+                      <button
+                        className="flex w-full cursor-pointer items-center gap-3 py-3 text-left text-sm text-muted transition-colors hover:text-fg"
+                        onClick={() => {
+                          setInput(q);
+                          box.current?.focus();
+                        }}
+                      >
+                        <span className="min-w-0 flex-1 break-words">{q}</span>
+                        <Icon name="chevron" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
           {messages.map((m, i) =>
             m.role === "user" ? (
-              <div key={m.id} className="flex justify-end">
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2 text-sm text-white">
-                  {m.content}
-                </div>
-              </div>
+              <Question key={m.id} text={m.content} />
             ) : (
               <AssistantMessage key={m.id} m={m} onShowSource={(s) => onShowSource(s, questionFor(i))} />
             ),
           )}
           {pending && (
             <>
-              <div className="flex justify-end">
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2 text-sm text-white">
-                  {pending}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 text-sm text-slate-400">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-400" />
+              <Question text={pending.text} />
+              <div className="flex items-center gap-2 text-sm text-muted" role="status">
+                <span className="size-2 animate-pulse rounded-full bg-accent" />
                 Searching your documents…
               </div>
             </>
@@ -145,49 +106,99 @@ export function Chat({ selectedDocs, hasReadyDocs, onShowSource }: Props) {
         </div>
       </div>
 
-      <form onSubmit={send} className="border-t border-slate-200 bg-white p-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+        className="px-4 pb-4 lg:px-6"
+      >
         <div className="mx-auto max-w-3xl">
-          {error && <p className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <div className="flex gap-2">
+          {error && (
+            <p role="alert" className="mb-2 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+              {error}
+            </p>
+          )}
+          {selectedDocs.length > 0 && (
+            <p className="mb-2 flex items-center gap-2 text-xs text-accent">
+              Searching only {selectedDocs.length} selected document{selectedDocs.length > 1 ? "s" : ""}.
+              <button type="button" className="cursor-pointer underline underline-offset-2" onClick={onClearSelection}>
+                Search all
+              </button>
+            </p>
+          )}
+          <div className="flex items-end gap-2 rounded-2xl border border-line bg-surface p-2 focus-within:border-accent">
             <textarea
-              className="input min-h-[44px] resize-none"
+              ref={box}
+              className="field-sizing-content max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-subtle sm:text-sm sm:leading-6"
               rows={1}
-              placeholder={hasReadyDocs ? "Ask about your documents…" : "Upload a document to start"}
+              aria-label="Your question"
+              placeholder={noDocs ? "Upload a document to start" : "Ask about your documents…"}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   send();
                 }
               }}
               maxLength={4000}
             />
-            <button className="btn-primary px-5" disabled={!input.trim() || !!pending}>
-              Ask
+            <button
+              className="btn-primary size-9 shrink-0 p-0"
+              disabled={!input.trim() || !!chat.pending}
+              aria-label="Ask"
+              title="Ask"
+            >
+              <Icon name="send" />
             </button>
           </div>
-          {selectedDocs.length > 0 && (
-            <p className="mt-1.5 text-xs text-indigo-700">Searching only {selectedDocs.length} selected document(s).</p>
-          )}
         </div>
       </form>
     </div>
   );
 }
 
+function Question({ text }: { text: string }) {
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-hover px-4 py-2.5 text-sm leading-relaxed">
+        {text}
+      </div>
+    </div>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const t = setTimeout(() => setState("idle"), 2000);
+    return () => clearTimeout(t);
+  }, [state]);
+  return (
+    <button
+      type="button"
+      className="btn-ghost -ml-2 px-2 py-1 text-xs"
+      onClick={async () => setState((await copyText(text)) ? "copied" : "failed")}
+    >
+      <Icon name={state === "copied" ? "check" : "copy"} className="size-3.5" />
+      <span aria-live="polite">{{ idle: "Copy answer", copied: "Copied", failed: "Could not copy" }[state]}</span>
+    </button>
+  );
+}
+
 function AssistantMessage({ m, onShowSource }: { m: Message; onShowSource: (s: Source) => void }) {
   const byNum = new Map(m.citations.map((c) => [c.number, c]));
   if (m.redacted) {
-    return <div className="rounded-xl border border-dashed border-slate-300 px-4 py-3 text-sm italic text-slate-400">{m.content}</div>;
+    return <div className="rounded-lg border border-dashed border-line px-4 py-3 text-sm italic text-subtle">{m.content}</div>;
+  }
+  if (!m.grounded) {
+    return <div className="rounded-lg bg-warn-soft px-4 py-3 text-sm leading-relaxed text-warn">{m.content}</div>;
   }
   return (
     <div className="space-y-3">
-      <div
-        className={`rounded-2xl rounded-bl-sm border px-4 py-3 text-sm ${
-          m.grounded ? "border-slate-200 bg-white" : "border-amber-200 bg-amber-50 text-amber-900"
-        }`}
-      >
+      <div className="break-words text-[15px]">
         <AnswerText text={m.content} citations={[...byNum.keys()]} onCite={(n) => onShowSource(byNum.get(n)!)} />
       </div>
       {m.citations.length > 0 && (
@@ -196,26 +207,27 @@ function AssistantMessage({ m, onShowSource }: { m: Message; onShowSource: (s: S
             <button
               key={c.number}
               onClick={() => onShowSource(c)}
-              className="group rounded-lg border border-slate-200 bg-white p-2.5 text-left text-xs transition hover:border-indigo-300 hover:shadow-sm"
+              className="min-w-0 cursor-pointer rounded-lg border border-line bg-surface p-3 text-left text-xs transition-colors hover:border-accent"
             >
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-indigo-100 px-1 font-semibold text-indigo-700">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-accent-soft px-1 font-semibold text-accent">
                   {c.number}
                 </span>
-                <span className="truncate font-medium text-slate-800">{c.document_title}</span>
+                <span className="truncate font-medium">{c.document_title}</span>
               </div>
-              <p className="mt-1 text-slate-500">
+              <p className="mt-1.5 truncate text-subtle">
                 v{c.version_no}
-                {!c.is_active && <span className="text-amber-600"> (superseded)</span>}
+                {!c.is_active && <span className="text-warn"> (superseded)</span>}
                 {pageLabel(c) && ` · ${pageLabel(c)}`}
                 {c.kind === "table" && " · table"}
                 {c.section && ` · ${c.section}`}
               </p>
-              <p className="mt-1 line-clamp-2 text-slate-600">{c.content.replace(/\s+/g, " ").slice(0, 220)}</p>
+              <p className="mt-1 line-clamp-2 text-muted">{c.content.replace(/\s+/g, " ").slice(0, 220)}</p>
             </button>
           ))}
         </div>
       )}
+      <CopyButton text={m.content} />
     </div>
   );
 }

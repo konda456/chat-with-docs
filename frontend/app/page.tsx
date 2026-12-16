@@ -12,5 +12,5 @@ export default function Home() {
       .then(() => router.replace("/workspace"))
       .catch(() => router.replace("/login"));
   }, [router]);
-  return <div className="grid h-screen place-items-center text-sm text-slate-400">Loading…</div>;
+  return <div className="grid h-dvh place-items-center text-sm text-subtle">Loading…</div>;
 }

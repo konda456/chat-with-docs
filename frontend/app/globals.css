@@ -1,22 +1,104 @@
 @import "tailwindcss";
 
+/* Colors are tokens, so light and dark share the same class names (bg-surface, text-muted, ...). */
 :root {
   color-scheme: light;
+  --bg: #ffffff;
+  --panel: #f7f8f8;
+  --surface: #ffffff;
+  --hover: #eceeee;
+  --line: #e1e4e4;
+  --fg: #171b1b;
+  --muted: #555e5e;
+  --subtle: #667070;
+  --accent: #0f6e64;
+  --accent-soft: #e0f1ee;
+  --ok: #1c6b3a;
+  --ok-soft: #e4f4e9;
+  --warn: #855003;
+  --warn-soft: #fdf2dc;
+  --bad: #b3261e;
+  --bad-soft: #fdeceb;
+  --mark: #fdeab3;
 }
 
-body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #151818;
+  --panel: #1b1f1f;
+  --surface: #212626;
+  --hover: #2a3030;
+  --line: #313838;
+  --fg: #e9eded;
+  --muted: #acb6b6;
+  --subtle: #939e9e;
+  --accent: #62cdbe;
+  --accent-soft: #18403b;
+  --ok: #7fd19b;
+  --ok-soft: #1b3826;
+  --warn: #eebd6a;
+  --warn-soft: #3b2d13;
+  --bad: #f59a93;
+  --bad-soft: #432221;
+  --mark: #5c4a17;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-surface: var(--surface);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-mark: var(--mark);
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-fg antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @utility btn {
-  @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
 }
 @utility btn-primary {
-  @apply btn bg-indigo-600 text-white hover:bg-indigo-500;
+  @apply btn bg-fg text-bg enabled:hover:opacity-85;
+}
+@utility btn-outline {
+  @apply btn border border-line bg-surface hover:bg-hover;
 }
 @utility btn-ghost {
-  @apply btn text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+  @apply btn text-muted hover:bg-hover hover:text-fg;
 }
+@utility btn-icon {
+  @apply inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-fg;
+}
+/* 16px on phones stops iOS zooming in on focus. */
 @utility input {
-  @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100;
+  @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none placeholder:text-subtle focus:border-accent sm:text-sm;
 }

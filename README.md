@@ -64,8 +64,8 @@ backend/
   tests/       pytest suite (includes a tiny PDF generator for table tests)
 frontend/
   app/         /login, /workspace
-  components/  DocumentManager, Chat, SourcePanel, RichText
-  lib/api.ts   typed API client
+  components/  Sidebar, DocumentManager, Chat, SourcePanel, RichText, ThemeToggle, Icons
+  lib/         typed API client (api.ts), chat state (useChat.ts), theme, clipboard
 scripts/       cross-platform Node scripts behind the npm commands
 ```
 

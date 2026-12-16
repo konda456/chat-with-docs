@@ -11,7 +11,7 @@ function inline(text: string, onCite?: (n: number) => void, valid?: Set<number>)
         <button
           key={i}
           onClick={() => onCite(n)}
-          className="mx-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded bg-indigo-100 px-1 align-text-top text-[11px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white"
+          className="mx-0.5 inline-flex cursor-pointer h-5 min-w-5 items-center justify-center rounded bg-accent-soft px-1 align-text-top text-[11px] font-semibold text-accent hover:bg-accent hover:text-bg"
           title={`Show source ${n}`}
         >
           {n}
@@ -76,12 +76,12 @@ export function ChunkContent({ content, highlight }: { content: string; highligh
       }
       const [head, ...body] = rows;
       out.push(
-        <div key={out.length} className="my-2 overflow-x-auto rounded border border-slate-200">
+        <div key={out.length} className="my-2 overflow-x-auto rounded border border-line">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-100">
+            <thead className="bg-hover">
               <tr>
                 {head.map((h, j) => (
-                  <th key={j} className="border-b border-slate-200 px-2 py-1 font-semibold">
+                  <th key={j} className="border-b border-line px-2 py-1 font-semibold">
                     {h}
                   </th>
                 ))}
@@ -89,9 +89,9 @@ export function ChunkContent({ content, highlight }: { content: string; highligh
             </thead>
             <tbody>
               {body.map((r, k) => (
-                <tr key={k} className="odd:bg-white even:bg-slate-50">
+                <tr key={k} className="even:bg-panel">
                   {r.map((c, j) => (
-                    <td key={j} className="border-b border-slate-100 px-2 py-1 align-top">
+                    <td key={j} className="border-b border-line px-2 py-1 align-top">
                       {c}
                     </td>
                   ))}
@@ -107,14 +107,14 @@ export function ChunkContent({ content, highlight }: { content: string; highligh
     if (line.trim()) {
       const isTableTitle = line.startsWith("Table: ");
       out.push(
-        <p key={out.length} className={isTableTitle ? "text-xs font-medium text-slate-500" : "whitespace-pre-wrap"}>
+        <p key={out.length} className={isTableTitle ? "text-xs font-medium text-muted" : "whitespace-pre-wrap"}>
           {highlight ? mark(line, highlight) : line}
         </p>,
       );
     }
     i++;
   }
-  return <div className="space-y-1.5 text-sm leading-relaxed text-slate-700">{out}</div>;
+  return <div className="space-y-1.5 break-words text-sm leading-relaxed">{out}</div>;
 }
 
 function mark(line: string, q: string): ReactNode {
@@ -126,7 +126,7 @@ function mark(line: string, q: string): ReactNode {
   const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
   return line.split(re).map((p, i) =>
     words.includes(p.toLowerCase()) ? (
-      <mark key={i} className="rounded bg-amber-100 px-0.5">
+      <mark key={i} className="rounded bg-mark px-0.5 text-fg">
         {p}
       </mark>
     ) : (
