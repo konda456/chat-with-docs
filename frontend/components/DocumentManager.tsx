@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { api, formatBytes, type Doc, type DocVersion } from "@/lib/api";
+import { api, formatBytes, shortUrl, type Doc, type DocVersion } from "@/lib/api";
 import { Icon } from "./Icons";
 
 const ACCEPT = ".pdf,.md,.markdown,.txt,.csv";
@@ -20,6 +20,59 @@ function StatusBadge({ v }: { v: DocVersion }) {
       {busy && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />}
       {v.status}
     </span>
+  );
+}
+
+const isBusy = (v?: DocVersion) => v?.status === "pending" || v?.status === "processing";
+
+/** Add one web page or a whole website. */
+function AddUrl({ onAdd }: { onAdd: (url: string, wholeSite: boolean) => Promise<boolean> }) {
+  const [url, setUrl] = useState("");
+  const [wholeSite, setWholeSite] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <form
+      className="mt-3 space-y-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        if (await onAdd(url.trim(), wholeSite)) setUrl("");
+        setBusy(false);
+      }}
+    >
+      <div className="flex gap-2">
+        <input
+          className="input min-w-0 flex-1"
+          type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="Paste a website address"
+          aria-label="Website address"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        <button className="btn-primary" disabled={busy || !url.trim()}>
+          {busy ? "Adding…" : "Add"}
+        </button>
+      </div>
+      <fieldset className="flex gap-4 text-xs text-muted">
+        <legend className="sr-only">What to read</legend>
+        {[false, true].map((whole) => (
+          <label key={String(whole)} className="flex cursor-pointer items-center gap-1.5">
+            <input
+              type="radio"
+              name="url-scope"
+              className="accent-accent"
+              checked={wholeSite === whole}
+              onChange={() => setWholeSite(whole)}
+            />
+            {whole ? "Whole website" : "This page only"}
+          </label>
+        ))}
+      </fieldset>
+    </form>
   );
 }
 
@@ -60,6 +113,21 @@ export function DocumentManager({ docs, onChange, selected, onToggleSelect }: Pr
     }
     setNotice({ kind: failed ? "err" : "ok", text: msgs.join(" ") });
     setBusy(false);
+  }
+
+  async function addUrl(url: string, wholeSite: boolean): Promise<boolean> {
+    setNotice(null);
+    try {
+      const r = await api.addUrl(url, wholeSite);
+      const what = wholeSite ? "Reading the website. This can take a few minutes." : "Reading the page.";
+      setNotice({ kind: "ok", text: r.is_new ? what : `Already added, so it is being refreshed. ${what}` });
+      return true;
+    } catch (e) {
+      setNotice({ kind: "err", text: e instanceof Error ? e.message : "Could not add this address" });
+      return false;
+    } finally {
+      onChange();
+    }
   }
 
   async function run(action: () => Promise<unknown>, confirmText?: string) {
@@ -120,6 +188,7 @@ export function DocumentManager({ docs, onChange, selected, onToggleSelect }: Pr
             e.target.value = "";
           }}
         />
+        <AddUrl onAdd={addUrl} />
         {notice && (
           <p
             className={`mt-3 rounded-md px-2.5 py-2 text-xs ${
@@ -133,7 +202,7 @@ export function DocumentManager({ docs, onChange, selected, onToggleSelect }: Pr
 
       <div className="flex-1 overflow-y-auto">
         {docs.length === 0 && (
-          <p className="p-6 text-center text-sm text-subtle">No documents yet. Upload one to start asking questions.</p>
+          <p className="p-6 text-center text-sm text-subtle">No documents yet. Upload a file or add a website to start asking questions.</p>
         )}
         {selected.size > 0 && (
           <p className="border-b border-line bg-accent-soft px-4 py-2 text-xs text-accent">
@@ -160,6 +229,7 @@ export function DocumentManager({ docs, onChange, selected, onToggleSelect }: Pr
                   <div className="min-w-0 flex-1">
                     <button onClick={() => setExpanded(open ? null : d.id)} aria-expanded={open} className="block w-full cursor-pointer text-left">
                       <p className="flex items-center gap-1 text-sm font-medium" title={d.title}>
+                        {d.source_url && <Icon name="globe" className="size-4 text-subtle" />}
                         <span className="min-w-0 flex-1 truncate">{d.title}</span>
                         <Icon name="chevron" className={`size-4 text-subtle transition-transform ${open ? "rotate-90" : ""}`} />
                       </p>
@@ -176,6 +246,7 @@ export function DocumentManager({ docs, onChange, selected, onToggleSelect }: Pr
                         <span>
                           {d.versions.length} version{d.versions.length > 1 ? "s" : ""}
                         </span>
+                        {d.whole_site && isBusy(latest) && <span>{latest.page_count ?? 0} pages read</span>}
                       </div>
                     </button>
                     {latest?.status === "failed" && <p className="mt-1 text-xs text-bad">{latest.error}</p>}
@@ -185,15 +256,26 @@ export function DocumentManager({ docs, onChange, selected, onToggleSelect }: Pr
                 {open && (
                   <div className="mt-3 space-y-2 pl-6">
                     <div className="flex gap-1">
-                      <button
-                        className="btn-ghost px-2 py-1 text-xs"
-                        onClick={() => {
-                          setVersionTarget(d);
-                          versionInput.current?.click();
-                        }}
-                      >
-                        Upload new version
-                      </button>
+                      {d.source_url ? (
+                        <button
+                          className="btn-ghost px-2 py-1 text-xs"
+                          disabled={isBusy(latest)}
+                          title="Read the site again. A new version is saved only if something changed."
+                          onClick={() => run(() => api.refreshDocument(d.id))}
+                        >
+                          Refresh
+                        </button>
+                      ) : (
+                        <button
+                          className="btn-ghost px-2 py-1 text-xs"
+                          onClick={() => {
+                            setVersionTarget(d);
+                            versionInput.current?.click();
+                          }}
+                        >
+                          Upload new version
+                        </button>
+                      )}
                       <button
                         className="btn-ghost px-2 py-1 text-xs text-bad hover:bg-bad-soft hover:text-bad"
                         onClick={() =>
@@ -221,15 +303,23 @@ export function DocumentManager({ docs, onChange, selected, onToggleSelect }: Pr
                             <StatusBadge v={v} />
                           </div>
                           <p className="mt-1 truncate text-muted" title={v.filename}>
-                            {v.filename} · {formatBytes(v.file_size)}
-                            {v.page_count ? ` · ${v.page_count} pages` : ""}
+                            {d.source_url ? shortUrl(d.source_url) : `${v.filename} · ${formatBytes(v.file_size)}`}
+                            {v.page_count ? ` · ${v.page_count} page${v.page_count > 1 ? "s" : ""}` : ""}
                             {v.status === "ready" ? ` · ${v.chunk_count} chunks` : ""}
                             {v.table_count ? ` · ${v.table_count} tables` : ""}
                           </p>
+                          {d.source_url && v.status === "ready" && v.processed_at && (
+                            <p className="mt-1 text-subtle">Last checked {new Date(v.processed_at).toLocaleString()}</p>
+                          )}
                           {v.error && <p className="mt-1 text-bad">{v.error}</p>}
                           <div className="mt-1.5 flex gap-2">
-                            <a className="text-accent hover:underline" href={`/api/versions/${v.id}/file`} target="_blank" rel="noreferrer">
-                              Open file
+                            <a
+                              className="text-accent hover:underline"
+                              href={d.source_url || `/api/versions/${v.id}/file`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {d.source_url ? "Open website" : "Open file"}
                             </a>
                             {!v.is_active && v.status === "ready" && (
                               <button className="cursor-pointer text-accent hover:underline" onClick={() => run(() => api.activateVersion(v.id))}>

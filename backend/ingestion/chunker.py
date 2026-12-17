@@ -26,6 +26,7 @@ class ChunkDraft:
     page_start: int | None
     page_end: int | None
     section: str
+    url: str = ""
 
 
 def chunk_blocks(blocks: list[Block]) -> list[ChunkDraft]:
@@ -44,7 +45,7 @@ def chunk_blocks(blocks: list[Block]) -> list[ChunkDraft]:
             table_no += 1
             out.extend(_chunk_table(b, table_no))
         else:
-            if run and run[-1].section != b.section:
+            if run and (run[-1].section, run[-1].url) != (b.section, b.url):
                 flush_run()
             run.append(b)
     flush_run()
@@ -88,7 +89,7 @@ def _tail(text: str) -> str:
 
 
 def _chunk_text_run(run: list[TextBlock]) -> list[ChunkDraft]:
-    section = run[0].section
+    section, url = run[0].section, run[0].url
     pieces: list[tuple[str, int | None]] = []
     for b in run:
         for p in _split_long(b.text):
@@ -104,7 +105,7 @@ def _chunk_text_run(run: list[TextBlock]) -> list[ChunkDraft]:
         content = "\n\n".join(buf).strip()
         if content:
             chunks.append(
-                ChunkDraft(content, "text", min(pages) if pages else None, max(pages) if pages else None, section)
+                ChunkDraft(content, "text", min(pages) if pages else None, max(pages) if pages else None, section, url)
             )
         tail = _tail(content)
         buf = [tail] if tail else []
@@ -162,4 +163,4 @@ def _table_chunk(head, group, start, end, total, t: TableBlock) -> ChunkDraft:
     if total > len(group):
         lines[0] += f" - rows {start + 1}-{end} of {total}"
     content = "\n".join(lines + group)
-    return ChunkDraft(content, "table", t.page_start, t.page_end, t.section)
+    return ChunkDraft(content, "table", t.page_start, t.page_end, t.section, t.url)

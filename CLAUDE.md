@@ -17,6 +17,8 @@ RAG app: Django API (`backend/`) + Next.js UI (`frontend/`). SQLite storage. See
 3. **Hard delete.** Delete only via `documents.services.delete_document()` / `delete_version()`. They remove rows (FTS via trigger), redact chat answers that cited them, optimize FTS and delete files. Never add soft-delete flags. Never copy chunk text into other tables (citations reference chunks).
 4. **Grounding.** No chunk passes the gate → refuse without calling the LLM. An answer with no valid `[n]` citation → refuse. Keep `SYSTEM_PROMPT` rules in `rag/answer.py` in step with this.
 5. **Config.** Read env only through `config/env.py` (`CONFIG`). New required vars go in `problems()` and `.env.example`. Never commit `.env`.
+6. **Web fetching.** Download user-supplied URLs only via `ingestion.fetch.fetch()`. It blocks private addresses (SSRF) on every redirect. Never use `requests`/`httpx`/`urllib` for them.
+7. **Chunk table migrations.** New `Chunk` columns must be nullable with no default. Otherwise Django rebuilds the table on SQLite and drops the `chunk_fts` triggers, which breaks search and hard delete.
 
 ## Conventions
 

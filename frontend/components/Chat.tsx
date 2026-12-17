@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { pageLabel, type Doc, type Message, type Source } from "@/lib/api";
+import { pageLabel, shortUrl, type Doc, type Message, type Source } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import type { useChat } from "@/lib/useChat";
 import { Icon } from "./Icons";
@@ -63,8 +63,8 @@ export function Chat({ chat, docs, selectedDocs, onClearSelection, onShowSource 
               <h2 className="text-balance text-2xl font-semibold tracking-tight">Ask a question about your documents</h2>
               <p className="mt-2 text-muted">
                 {noDocs
-                  ? "Open the Documents tab and upload a file to start."
-                  : "Answers come only from your files, with citations you can check."}
+                  ? "Open the Documents tab and upload a file or add a website to start."
+                  : "Answers come only from your files and websites, with citations you can check."}
               </p>
               {starters.length > 0 && (
                 <ul className="mt-8 divide-y divide-line border-y border-line">
@@ -133,7 +133,7 @@ export function Chat({ chat, docs, selectedDocs, onClearSelection, onShowSource 
               className="field-sizing-content max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-subtle sm:text-sm sm:leading-6"
               rows={1}
               aria-label="Your question"
-              placeholder={noDocs ? "Upload a document to start" : "Ask about your documents…"}
+              placeholder={noDocs ? "Add a document or website to start" : "Ask about your documents…"}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -219,6 +219,7 @@ function AssistantMessage({ m, onShowSource }: { m: Message; onShowSource: (s: S
                 v{c.version_no}
                 {!c.is_active && <span className="text-warn"> (superseded)</span>}
                 {pageLabel(c) && ` · ${pageLabel(c)}`}
+                {c.source_url && ` · ${shortUrl(c.source_url)}`}
                 {c.kind === "table" && " · table"}
                 {c.section && ` · ${c.section}`}
               </p>

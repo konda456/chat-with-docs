@@ -45,7 +45,7 @@ class FakeLLM(LLM):
         prompt = messages[-1]["content"]
         q = prompt.split("QUESTION:", 1)[-1].lower()
         words = {w for w in re.findall(r"[a-z0-9]+", q) if len(w) > 2}
-        m = re.search(r"<source id=\"1\"[^>]*>\n(.*?)</source>", prompt, re.S)
+        m = re.search(r"<source id=\"1\"[^\n]*>\n(.*?)</source>", prompt, re.S)
         if not m:
             return "NOT_FOUND"
         lines = [ln for ln in m.group(1).splitlines() if ln.strip()]

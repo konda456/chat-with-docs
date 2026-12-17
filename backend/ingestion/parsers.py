@@ -57,7 +57,7 @@ def _clean_cell(value) -> str:
     return re.sub(r"\s+", " ", str(value)).strip()
 
 
-def _normalize_table(raw_rows: list[list]) -> tuple[list[str], list[list[str]]] | None:
+def normalize_table(raw_rows: list[list]) -> tuple[list[str], list[list[str]]] | None:
     """Clean cells, drop empty rows/columns, pick a header. None if it isn't really a table."""
     rows = [[_clean_cell(c) for c in r] for r in raw_rows if r]
     rows = [r for r in rows if any(r)]
@@ -75,7 +75,7 @@ def _normalize_table(raw_rows: list[list]) -> tuple[list[str], list[list[str]]] 
     return header, body
 
 
-class _SectionTracker:
+class SectionTracker:
     """Keeps a heading path. Larger (or equal-level) headings pop smaller ones."""
 
     def __init__(self):
@@ -98,7 +98,7 @@ def parse_pdf(path: Path) -> tuple[list[Block], int]:
     import pdfplumber
 
     blocks: list[Block] = []
-    sections = _SectionTracker()
+    sections = SectionTracker()
     try:
         pdf = pdfplumber.open(path)
     except Exception as e:  # corrupt / encrypted
@@ -142,7 +142,7 @@ def parse_pdf(path: Path) -> tuple[list[Block], int]:
                 if kind == "table":
                     flush()
                     prev_line = None
-                    norm = _normalize_table(obj.extract())
+                    norm = normalize_table(obj.extract())
                     if norm is None:
                         continue
                     header, body = norm
@@ -232,7 +232,7 @@ def _md_cells(line: str) -> list[str]:
 
 def parse_markdown(text: str) -> list[Block]:
     blocks: list[Block] = []
-    sections = _SectionTracker()
+    sections = SectionTracker()
     lines = text.splitlines()
     para: list[str] = []
     in_code = False
@@ -270,7 +270,7 @@ def parse_markdown(text: str) -> list[Block]:
             while i < len(lines) and "|" in lines[i] and lines[i].strip():
                 raw.append(_md_cells(lines[i]))
                 i += 1
-            norm = _normalize_table(raw)
+            norm = normalize_table(raw)
             if norm:
                 blocks.append(TableBlock(header=norm[0], rows=norm[1], page_start=None, page_end=None, section=sections.path))
             continue
@@ -298,7 +298,7 @@ def parse_csv(text: str, caption: str) -> list[Block]:
     except csv.Error:
         dialect = csv.excel
     rows = list(csv.reader(io.StringIO(text), dialect))
-    norm = _normalize_table(rows)
+    norm = normalize_table(rows)
     if norm is None:
         return parse_plain(text)
     return [TableBlock(header=norm[0], rows=norm[1], page_start=None, page_end=None, section="", caption=caption)]

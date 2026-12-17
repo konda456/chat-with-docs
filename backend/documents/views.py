@@ -34,6 +34,8 @@ def document_json(d: Document) -> dict:
     return {
         "id": d.id,
         "title": d.title,
+        "source_url": d.source_url,
+        "whole_site": d.whole_site,
         "created_at": d.created_at.isoformat(),
         "updated_at": d.updated_at.isoformat(),
         "active_version": active.version_no if active else None,
@@ -74,6 +76,31 @@ def documents(request):
         return _upload(request)
     docs = Document.objects.for_user(request.user).prefetch_related("versions").order_by("-updated_at")
     return Response({"documents": [document_json(d) for d in docs]})
+
+
+@api_view(["POST"])
+def documents_url(request):
+    """Add a web page or a whole website. An address already added is refreshed."""
+    try:
+        doc, is_new = services.create_web_document(
+            request.user, str(request.data.get("url", "")), whole_site=request.data.get("whole_site") is True
+        )
+    except services.UploadError as e:
+        return Response({"error": str(e)}, status=e.status)
+    doc = Document.objects.prefetch_related("versions").get(pk=doc.pk)
+    return Response({"document": document_json(doc), "is_new": is_new}, status=201 if is_new else 202)
+
+
+@api_view(["POST"])
+def document_refresh(request, pk):
+    """Read a web document again. Changed content becomes a new version; unchanged content does not."""
+    doc = _my_document(request, pk)
+    try:
+        services.refresh_web_document(doc)
+    except services.UploadError as e:
+        return Response({"error": str(e)}, status=e.status)
+    doc = Document.objects.prefetch_related("versions").get(pk=doc.pk)
+    return Response(document_json(doc), status=202)
 
 
 @api_view(["GET", "DELETE"])
@@ -132,6 +159,7 @@ def chunk_json(c: Chunk) -> dict:
         "page_start": c.page_start,
         "page_end": c.page_end,
         "section": c.section,
+        "source_url": c.source_url or "",
         "content": c.content,
     }
 

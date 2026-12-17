@@ -20,6 +20,9 @@ class Document(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="documents")
     title = models.CharField(max_length=255)
+    # Web documents only: the address the user gave. Each refresh that finds changes is a new version.
+    source_url = models.CharField(max_length=1500, blank=True, default="")
+    whole_site = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -45,7 +48,7 @@ class DocumentVersion(models.Model):
     filename = models.CharField(max_length=255)
     file_path = models.CharField(max_length=500)  # relative to settings.UPLOAD_DIR
     file_size = models.PositiveBigIntegerField(default=0)
-    file_type = models.CharField(max_length=10)  # pdf | md | txt | csv
+    file_type = models.CharField(max_length=10)  # pdf | md | txt | csv | web (JSON of the pages read)
     sha256 = models.CharField(max_length=64)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     error = models.TextField(blank=True, default="")
@@ -78,6 +81,9 @@ class Chunk(models.Model):
     page_start = models.PositiveIntegerField(null=True, blank=True)
     page_end = models.PositiveIntegerField(null=True, blank=True)
     section = models.CharField(max_length=500, blank=True, default="")
+    # Web pages only. Nullable on purpose: SQLite then adds the column in place. A non-null column makes
+    # Django rebuild the table, which silently drops the chunk_fts triggers.
+    source_url = models.CharField(max_length=1500, null=True, blank=True)
     content = models.TextField()
     embedding = models.BinaryField()  # float32, L2-normalized
     embedding_model = models.CharField(max_length=120)

@@ -1,6 +1,6 @@
 "use client";
 
-import { pageLabel, type Source } from "@/lib/api";
+import { pageLabel, shortUrl, type Source } from "@/lib/api";
 import { Icon } from "./Icons";
 import { ChunkContent } from "./RichText";
 
@@ -28,8 +28,10 @@ export function SourcePanel({ source, question, onClose }: { source: Source; que
             <span className="text-warn">(superseded since this answer)</span>
           )}
         </dd>
-        <dt className="text-subtle">File</dt>
-        <dd className="truncate">{source.filename}</dd>
+        <dt className="text-subtle">{source.source_url ? "Web page" : "File"}</dt>
+        <dd className="truncate" title={source.source_url || source.filename}>
+          {source.source_url ? shortUrl(source.source_url) : source.filename}
+        </dd>
         {pageLabel(source) && (
           <>
             <dt className="text-subtle">Page</dt>
@@ -54,11 +56,16 @@ export function SourcePanel({ source, question, onClose }: { source: Source; que
       <div className="border-t border-line px-4 py-3">
         <a
           className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline"
-          href={`/api/versions/${source.version_id}/file${source.page_start ? `#page=${source.page_start}` : ""}`}
+          href={
+            source.source_url ||
+            `/api/versions/${source.version_id}/file${source.page_start ? `#page=${source.page_start}` : ""}`
+          }
           target="_blank"
           rel="noreferrer"
         >
-          Open original file{source.page_start ? ` at page ${source.page_start}` : ""}
+          {source.source_url
+            ? "Open web page"
+            : `Open original file${source.page_start ? ` at page ${source.page_start}` : ""}`}
           <Icon name="external" className="size-3.5" />
         </a>
       </div>

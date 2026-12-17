@@ -23,6 +23,8 @@ export type DocVersion = {
 export type Doc = {
   id: number;
   title: string;
+  source_url: string; // web documents only, else empty
+  whole_site: boolean;
   created_at: string;
   updated_at: string;
   active_version: number | null;
@@ -44,6 +46,7 @@ export type Source = {
   page_start: number | null;
   page_end: number | null;
   section: string;
+  source_url: string; // web pages only, else empty
   content: string;
 };
 
@@ -119,6 +122,9 @@ export const api = {
     const path = documentId ? `/documents/${documentId}/versions` : "/documents";
     return request<{ document: Doc; version: DocVersion; is_new_version: boolean }>("POST", path, fd);
   },
+  addUrl: (url: string, wholeSite: boolean) =>
+    request<{ document: Doc; is_new: boolean }>("POST", "/documents/url", { url, whole_site: wholeSite }),
+  refreshDocument: (id: number) => request<Doc>("POST", `/documents/${id}/refresh`),
   deleteDocument: (id: number) => request<void>("DELETE", `/documents/${id}`),
   deleteVersion: (id: number) => request<void>("DELETE", `/versions/${id}`),
   activateVersion: (id: number) => request<Doc>("POST", `/versions/${id}/activate`),
@@ -138,6 +144,11 @@ export const api = {
 export function pageLabel(s: { page_start: number | null; page_end: number | null }): string {
   if (!s.page_start) return "";
   return s.page_start === s.page_end || !s.page_end ? `p. ${s.page_start}` : `pp. ${s.page_start}–${s.page_end}`;
+}
+
+/** "example.com/rooms" for a web address. */
+export function shortUrl(url: string): string {
+  return url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 }
 
 export function formatBytes(n: number): string {

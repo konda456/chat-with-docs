@@ -15,6 +15,8 @@ from django.conf import settings
 
 from config.env import CONFIG
 
+EMBED_BATCH = 32  # the library default (256) needs too much memory on a 2 GB server
+
 
 class EmbeddingError(Exception):
     """The embedding provider could not be loaded or called. Shown to the user as a 502."""
@@ -50,7 +52,7 @@ class LocalEmbedder(Embedder):
         self.model_id = f"local:{model}"
 
     def embed_documents(self, texts):
-        return _normalize(np.array(list(self.model.passage_embed(texts))))
+        return _normalize(np.array(list(self.model.passage_embed(texts, batch_size=EMBED_BATCH))))
 
     def embed_query(self, text):
         return _normalize(np.array(list(self.model.query_embed(text))))[0]

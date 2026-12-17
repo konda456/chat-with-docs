@@ -10,6 +10,7 @@ class TextBlock:
     text: str
     page: int | None
     section: str
+    url: str = ""  # web pages only
 
 
 @dataclass
@@ -22,6 +23,7 @@ class TableBlock:
     page_end: int | None
     section: str
     caption: str = ""
+    url: str = ""
 
 
 Block = TextBlock | TableBlock

@@ -5,12 +5,14 @@ import hashlib
 import logging
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 
 from config.env import CONFIG, TESTING
+from ingestion.fetch import FetchError, normalize_url
 from ingestion.parsers import SUPPORTED_TYPES, detect_type
 
 from .models import Chunk, Document, DocumentVersion
@@ -45,12 +47,14 @@ def _validate(upload) -> tuple[str, bytes]:
     return file_type, data
 
 
-def _store(user_id: int, file_type: str, data: bytes) -> str:
-    rel = Path(str(user_id)) / f"{uuid.uuid4().hex}.{file_type}"
+def _new_path(user_id: int, ext: str) -> str:
+    return (Path(str(user_id)) / f"{uuid.uuid4().hex}.{ext}").as_posix()
+
+
+def _write_file(rel: str, data: bytes) -> None:
     full = settings.UPLOAD_DIR / rel
     full.parent.mkdir(parents=True, exist_ok=True)
     full.write_bytes(data)
-    return rel.as_posix()
 
 
 def _remove_file(rel: str) -> None:
@@ -72,16 +76,19 @@ def create_version(user, upload, document: Document | None = None, title: str = 
 
     if document is None:
         title = (title or default_title(filename)).strip()[:255]
-        document = Document.objects.for_user(user).filter(title__iexact=title).first()
+        document = Document.objects.for_user(user).filter(title__iexact=title, source_url="").first()
         if document is None:
             document = Document(user=user, title=title)
 
+    if document.source_url:
+        raise UploadError("This document is a web page. Use Refresh to update it.")
     if document.pk:
         live = document.versions.exclude(status=DocumentVersion.Status.FAILED).filter(sha256=sha).first()
         if live:
             raise UploadError(f"This exact file is already uploaded as version {live.version_no} of “{document.title}”.", 409)
 
-    rel = _store(user.id, file_type, data)
+    rel = _new_path(user.id, file_type)
+    _write_file(rel, data)
     try:
         with transaction.atomic():
             is_new_version = document.pk is not None
@@ -102,14 +109,91 @@ def create_version(user, upload, document: Document | None = None, title: str = 
     except Exception:
         _remove_file(rel)
         raise
+    _enqueue(version)
+    return version, is_new_version
 
+
+def _enqueue(version: DocumentVersion) -> None:
     from ingestion.pipeline import enqueue
 
+    web = version.file_type == "web"
     if TESTING:  # tests wrap each case in a transaction that never commits
-        enqueue(version.id)
+        enqueue(version.id, web=web)
     else:
-        transaction.on_commit(lambda: enqueue(version.id))
-    return version, is_new_version
+        transaction.on_commit(lambda: enqueue(version.id, web=web))
+
+
+# --------------------------------------------------------------------------- web pages
+
+
+def create_web_document(user, url: str, whole_site: bool = False) -> tuple[Document, bool]:
+    """Add a web page or website. An address the user already has is read again instead.
+    Returns (document, is_new)."""
+    if not url.strip():
+        raise UploadError("Enter a web address.")
+    try:
+        url = normalize_url(url)
+    except FetchError as e:
+        raise UploadError(str(e)) from e
+    document = Document.objects.for_user(user).filter(source_url=url, whole_site=whole_site).first()
+    is_new = document is None
+    if document is None:
+        document = Document(user=user, title=web_title(url, whole_site), source_url=url, whole_site=whole_site)
+    _new_web_version(document)
+    return document, is_new
+
+
+def refresh_web_document(document: Document) -> None:
+    if not document.source_url:
+        raise UploadError("Only web pages can be refreshed. Upload a new version of this file instead.")
+    _new_web_version(document)
+
+
+def web_title(url: str, whole_site: bool) -> str:
+    """Placeholder until the page is read. A single page then takes its own title."""
+    p = urlsplit(url)
+    return (p.netloc if whole_site else f"{p.netloc}{p.path.rstrip('/')}")[:255]
+
+
+def _new_web_version(document: Document) -> None:
+    """Create a pending version. The pipeline downloads the pages and writes them to `file_path`."""
+    unfinished = [DocumentVersion.Status.PENDING, DocumentVersion.Status.PROCESSING]
+    with transaction.atomic():
+        if document.pk is None:
+            document.save()
+        elif document.versions.filter(status__in=unfinished).exists():
+            raise UploadError("This address is already being read. Wait for it to finish.", 409)
+        last = document.versions.order_by("-version_no").first()
+        version = DocumentVersion.objects.create(
+            user_id=document.user_id,
+            document=document,
+            version_no=(last.version_no + 1) if last else 1,
+            filename=document.source_url[:255],
+            file_path=_new_path(document.user_id, "json"),
+            file_type="web",
+        )
+        document.save(update_fields=["updated_at"])
+    _enqueue(version)
+
+
+def store_web_pages(version: DocumentVersion, data: bytes, title: str) -> bool:
+    """Save downloaded pages for `version`. False when there is nothing left to process."""
+    document = version.document
+    sha = hashlib.sha256(data).hexdigest()
+    active = document.versions.filter(is_active=True).first()
+    if active and active.sha256 == sha:
+        # Nothing changed: drop this version and mark the active one as checked just now.
+        delete_version(version)
+        DocumentVersion.objects.filter(pk=active.pk).update(processed_at=timezone.now())
+        return False
+    _write_file(version.file_path, data)
+    if not DocumentVersion.objects.filter(pk=version.pk).update(sha256=sha, file_size=len(data)):
+        _remove_file(version.file_path)  # deleted before the file existed, so the delete missed it
+        return False
+    if title and not document.whole_site and document.title == web_title(document.source_url, False):
+        document.title = title[:255]
+        Document.objects.filter(pk=document.pk).update(title=document.title)
+    return True
 
 
 def activate(version: DocumentVersion) -> None:

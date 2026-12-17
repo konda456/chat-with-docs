@@ -40,6 +40,7 @@ class Settings:
     min_similarity: float
     top_k: int
     max_upload_mb: int
+    crawl_max_pages: int  # limit for one website
 
 
 def load() -> Settings:
@@ -61,6 +62,7 @@ def load() -> Settings:
         min_similarity=min_sim,
         top_k=int(_get("RAG_TOP_K", "6")),
         max_upload_mb=int(_get("MAX_UPLOAD_MB", "25")),
+        crawl_max_pages=int(_get("CRAWL_MAX_PAGES", "50")),
     )
 
 

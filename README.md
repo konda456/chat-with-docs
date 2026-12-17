@@ -1,6 +1,6 @@
 # Chat With Your Documents
 
-Upload PDFs, Markdown, text or CSV files and ask questions about them. Answers come only from your own active documents, and each claim carries a citation you can click to see the exact excerpt, document version and page.
+Upload PDFs, Markdown, text or CSV files, or add a web page or a whole website by URL, and ask questions about them. Answers come only from your own active documents, and each claim carries a citation you can click to see the exact excerpt, document version and page.
 
 - **Frontend:** Next.js 16 (App Router), React 19, Tailwind CSS 4, TypeScript
 - **Backend:** Django 5 + Django REST Framework (Python 3.11+)
@@ -58,7 +58,7 @@ backend/
   config/      settings, env loading + fail-fast validation (env.py)
   accounts/    signup / login / logout / me (Django session auth)
   documents/   models, upload/activate/delete services, API views, management commands
-  ingestion/   parsers (PDF/MD/TXT/CSV -> blocks), chunker, background pipeline
+  ingestion/   parsers (PDF/MD/TXT/CSV -> blocks), web (fetch.py, webpage.py, crawl.py), chunker, background pipeline
   rag/         embeddings, hybrid retrieval, LLM providers, grounded answering
   chat/        threads, messages, citations
   tests/       pytest suite (includes a tiny PDF generator for table tests)
@@ -73,9 +73,9 @@ scripts/       cross-platform Node scripts behind the npm commands
 
 | Table | Key fields |
 |---|---|
-| `Document` | `user`, `title` (the logical document) |
+| `Document` | `user`, `title` (the logical document), `source_url` and `whole_site` for web documents |
 | `DocumentVersion` | `user`, `document`, `version_no`, `filename`, `file_path`, `sha256`, `status` (pending/processing/ready/failed), `is_active`, `page_count`, `chunk_count`, `table_count` |
-| `Chunk` | `user`, `document`, `version`, `chunk_index`, `kind` (text/table), `page_start`, `page_end`, `section`, `content`, `embedding`, `embedding_model`, `is_active` |
+| `Chunk` | `user`, `document`, `version`, `chunk_index`, `kind` (text/table), `page_start`, `page_end`, `section`, `source_url`, `content`, `embedding`, `embedding_model`, `is_active` |
 | `Thread`, `Message` | `user`, chat history; `Message.grounded`, `Message.redacted` |
 | `Citation` | `user`, `message`, `number`, `chunk`, `document`, `version`, `score` |
 
@@ -94,6 +94,18 @@ Every row has a `user` column, including chunks and citations, so each query fil
    - Tables: groups of rows of about 1,600 characters. **Every table chunk repeats the caption, page range and header row** as Markdown, so `| B-200 | 24.50 |` never loses the fact that the column is `price_eur`.
 5. **Embed** `title > section` plus the content. Vectors are L2-normalized.
 6. **Activate.** The new version goes live only when it is `ready`. All other versions and their chunks are set `is_active=false` in one transaction. Until then the previous version keeps answering, and if the new one fails, the old one stays active.
+
+### Web pages and websites
+
+`POST /api/documents/url` with `{url, whole_site}` adds a web document. A whole website is **one document**: its pages become chunks that each keep their own `source_url`, so citations link to the exact page. Versions, the chat filter, isolation and hard delete work as for files.
+
+1. **Fetch** (`ingestion/fetch.py`, its own background threads). **SSRF protection:** only http/https on ports 80/443. Every hop, redirects included, is resolved, must have only public IPs, and is connected to by the checked IP. Limits: 5 MB and 30 seconds per page, 5 redirects. No cookies are sent.
+2. **Crawl** (`ingestion/crawl.py`, whole website only). Same host, breadth-first from the given page, then the sitemap. Obeys `robots.txt`, waits 0.5 s or the site's `Crawl-delay`, and stops at `CRAWL_MAX_PAGES` (default 50) or 10 minutes. Pages that fail are skipped.
+3. **Parse** (`ingestion/webpage.py`). Drops menus and scripts, keeps tables and heading sections. The site footer is kept from the first page only.
+4. The result is saved as one JSON file per version, so `reindex` needs no network.
+5. **Refresh** (or adding the same address again) reads the site again. A new version is saved only if the content changed. If the refresh fails, the old version keeps answering.
+
+Not supported: pages behind a login and pages whose text is built by JavaScript (they fail with a clear message). Answers come from the saved copy, not the live site.
 
 ### Retrieval and answering
 
@@ -142,7 +154,7 @@ SQLite runs with `PRAGMA secure_delete=ON`, so deleted rows are overwritten inst
 - **Agent loops and multi-step tool use.** One retrieve-then-answer pass is easier to audit and is what grounding needs.
 - **Streaming responses.** The answer has to be validated (citations, `NOT_FOUND`) before it is shown. Streaming unvalidated text would undercut that.
 - **Re-ranker models, query rewriting with an LLM.** Real gains, but extra latency, cost and moving parts. RRF plus the gate cover the basics.
-- **DOCX, HTML, XLSX.** Easy to add as parsers; kept the scope to what was asked.
+- **DOCX, XLSX.** Easy to add as parsers; kept the scope to what was asked.
 
 ## Biggest risks in production
 
@@ -150,13 +162,13 @@ SQLite runs with `PRAGMA secure_delete=ON`, so deleted rows are overwritten inst
 2. **PDF table extraction.** pdfplumber finds ruled tables reliably. Borderless tables, merged cells and multi-row headers can still come out wrong, and a wrong cell gives a confidently wrong cited answer. The excerpt view exists so users can catch this.
 3. **Faithfulness is enforced by prompt plus a citation check, not proven.** A citation shows a source was used, not that it supports the exact sentence. The next step would be an entailment check per sentence.
 4. **Scale limits.** Brute-force search, SQLite's single writer and in-process ingestion threads. Path forward: Postgres + pgvector (HNSW), a durable job queue, object storage for files.
-5. **Prompt injection from documents.** Sources are fenced and the model is told to ignore instructions in them. That reduces the risk but does not remove it. Only the uploader's own documents can affect their answers, which limits the damage.
+5. **Prompt injection from documents.** Sources are fenced and the model is told to ignore instructions in them. That reduces the risk but does not remove it. Only the user's own documents can affect their answers, which limits the damage. Web pages raise this risk, because strangers write them.
 6. **Deletion beyond our database.** We erase files, rows, FTS entries and free pages. Backups, OS-level copies and the LLM provider's own retention are outside the app and need policy.
 7. **Provider outages and cost.** Answers fail with a clear 502 message; there is no fallback model or rate limiting per user.
 
 ## Tests
 
-`npm test` runs 32 backend tests offline (fake LLM and hashed bag-of-words embedder):
+`npm test` runs 51 backend tests offline (fake LLM and hashed bag-of-words embedder):
 
 - Auth: signup, login, logout, validation, 401 without login, CSRF enforced
 - Parsing: Markdown sections and tables, CSV, header repeated in every chunk of large tables, PDF tables with rows/columns kept and a table continued across a page break merged, page numbers and headings
@@ -164,4 +176,5 @@ SQLite runs with `PRAGMA secure_delete=ON`, so deleted rows are overwritten inst
 - Hard delete: rows, embeddings, FTS rows and files gone; cited answers redacted; active-version deletion promotes the previous one
 - Q&A: cited answers with metadata, unanswerable and no-documents refusals, CSV and PDF table lookups (with page number), document filter, citation renumbering
 - Isolation: 404 on every endpoint for another user, retrieval and chat never cross users
+- Web pages: private addresses refused (redirects included), size limits, HTML parsing, crawl scope and robots.txt, refresh, delete, isolation
 - Provider failures: embedding or LLM errors return a clear 502 instead of a crash

@@ -45,17 +45,24 @@ class Answer:
 
 def _source_label(h: Hit) -> str:
     c = h.chunk
-    parts = [f'doc="{c.document.title}"', f'version="{c.version.version_no}"', f'file="{c.version.filename}"']
+    title, section = c.document.title.replace('"', "'"), c.section.replace('"', "'")
+    parts = [f'doc="{title}"', f'version="{c.version.version_no}"', f'file="{c.version.filename}"']
+    if c.source_url:
+        parts.append(f'url="{c.source_url}"')
     if c.page_start:
         pages = str(c.page_start) if c.page_start == c.page_end else f"{c.page_start}-{c.page_end}"
         parts.append(f'pages="{pages}"')
-    if c.section:
-        parts.append(f'section="{c.section}"')
-    return " ".join(parts)
+    if section:
+        parts.append(f'section="{section}"')
+    return " ".join(re.sub(r"\s+", " ", p) for p in parts)
 
 
 def build_prompt(question: str, hits: list[Hit]) -> str:
-    blocks = [f'<source id="{i}" {_source_label(h)}>\n{h.chunk.content}\n</source>' for i, h in enumerate(hits, 1)]
+    # Content (web pages above all) must not be able to close its own tag and pose as instructions.
+    def body(h: Hit) -> str:
+        return re.sub(r"<(?=\s*/?\s*source\b)", "‹", h.chunk.content, flags=re.I)
+
+    blocks = [f'<source id="{i}" {_source_label(h)}>\n{body(h)}\n</source>' for i, h in enumerate(hits, 1)]
     return "SOURCES:\n" + "\n\n".join(blocks) + f"\n\nQUESTION: {question}"
 
 
